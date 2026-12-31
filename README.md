@@ -1,12 +1,54 @@
+<div align="center">
+
 # Fixed Income Studio
 
-[![CI](https://github.com/alanvaa06/Fixed_Income_Studio/actions/workflows/ci.yml/badge.svg)](https://github.com/alanvaa06/Fixed_Income_Studio/actions/workflows/ci.yml)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+**A Python toolkit and browser studio for U.S. Treasury curve analysis, built on public data.**<br>
+Nelson-Siegel · Svensson · Vasicek · CIR · Diebold-Li · ACM term premia · bond analytics
 
-A Python toolkit and browser studio for U.S. Treasury curve analysis: fit Nelson-Siegel, Svensson, Vasicek and CIR curves to live public data, run Diebold-Li factor dynamics, estimate short-rate models under both measures, decompose long yields into expected short rates and an Adrian-Crump-Moench term premium, and price bonds off any curve. Every number reports which data source produced it, and the whole test suite runs offline.
+[![CI](https://github.com/alanvaa06/Fixed_Income_Studio/actions/workflows/ci.yml/badge.svg)](https://github.com/alanvaa06/Fixed_Income_Studio/actions/workflows/ci.yml)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab?logo=python&logoColor=white)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
+![Flask](https://img.shields.io/badge/Flask-2.2%2B-000000?logo=flask&logoColor=white)
+![NumPy](https://img.shields.io/badge/NumPy-013243?logo=numpy&logoColor=white)
+![pandas](https://img.shields.io/badge/pandas-150458?logo=pandas&logoColor=white)
+![SciPy](https://img.shields.io/badge/SciPy-8caae6?logo=scipy&logoColor=white)
+
+[Quick start](#quick-start) · [Studio](#using-the-studio) · [REST](#rest) · [Python](#python) · [Methods](#methods-and-references) · [Data sources](#data-sources) · [Development](#development)
+
+</div>
+
+---
+
+Fit Nelson-Siegel, Svensson, Vasicek and CIR curves to live public data, run Diebold-Li factor dynamics, estimate short-rate models under both measures, decompose long yields into expected short rates and an Adrian-Crump-Moench term premium, and price bonds off any curve. **Every number reports which data source produced it, and the whole test suite runs offline.**
 
 ![Fixed Income Studio, Curve Fitter tab](docs/images/studio-light.png)
+
+## At a glance
+
+| | |
+|---|---|
+| **Curve models** | Nelson-Siegel, Svensson, Vasicek, CIR |
+| **Dynamics** | Diebold-Li random walk, AR(1) and VAR(1) with rolling-origin backtests |
+| **Term premium** | ACM on the Fed's GSW zero curve since 1961, benchmarked against Kim-Wright |
+| **Analytics** | Carry and roll-down, forwards, spreads and butterflies, rich/cheap, PCA, bond calculator |
+| **Interfaces** | Browser studio (8 tabs) · JSON REST API · Python package |
+| **Data** | treasury.gov, FRED, Fed Board GSW tables; deterministic synthetic fallback |
+
+```mermaid
+flowchart LR
+    subgraph D["data.py: source chain"]
+        D1["FRED API"] --> D2["treasury.gov"] --> D3["FRED CSV"] --> D4["Synthetic"]
+        G["Fed GSW zero curve"]
+    end
+    D --> M["model.py<br/>NS · Svensson"]
+    D --> S["short_rate.py<br/>Vasicek · CIR"]
+    D --> T["term_premium.py<br/>ACM · CS / FB"]
+    M --> Y["dynamic.py<br/>Diebold-Li"]
+    M --> A["analytics.py<br/>pricing · risk · PCA"]
+    M & S & T & Y & A --> X["analysis.py<br/>YieldCurveAnalyzer"]
+    X -->|"JSON /api"| W["Flask webapp<br/>Studio UI"]
+    X -->|"import"| P["Python users"]
+```
 
 ## Quick start
 
@@ -17,13 +59,16 @@ pip install -e ".[webapp,data]"
 python scripts/run_webapp.py          # http://127.0.0.1:5000
 ```
 
-No configuration needed: curves come from treasury.gov, FRED's public CSV export and the Federal Reserve Board's GSW tables. A FRED API key (`FRED_API_KEY`, or pasted into the sidebar) switches the Treasury, TIPS and fed-funds series to the FRED API. If nothing is reachable the app falls back to deterministic synthetic data and says so.
+> [!TIP]
+> **No configuration needed.** Curves come from treasury.gov, FRED's public CSV export and the Federal Reserve Board's GSW tables. A FRED API key (`FRED_API_KEY`, or pasted into the sidebar) switches the Treasury, TIPS and fed-funds series to the FRED API. If nothing is reachable the app falls back to deterministic synthetic data and says so.
 
 | Variable | Effect |
 |---|---|
 | `FRED_API_KEY` | Use the FRED API for Treasury, TIPS and fed funds |
+| `NELSON_SIEGEL_PUBLIC_DATA` | Default `1`: without a key, read treasury.gov, FRED's public CSV export and the Fed's GSW zero curve |
 | `NELSON_SIEGEL_OFFLINE=1` | Never touch the network (the tests set this) |
 | `NELSON_SIEGEL_CACHE_DIR` | Where the GSW table is cached, default `~/.cache/nelson_siegel` |
+| `PORT` | Port for `scripts/run_webapp.py` (default 5000; `--port` also works) |
 
 ## Using the Studio
 
@@ -91,7 +136,12 @@ print(bond_report(Bond(maturity=10, coupon=0.04), ns, price=98.5)["modified_dura
 | Zero curve | Federal Reserve Board GSW Svensson parameters evaluated on a monthly 1 to 120 month grid | Gurkaynak, Sack and Wright (2007) |
 | Benchmark | Fed Board Kim-Wright term premia (FRED `THREEFYTP1`-`THREEFYTP10`), a survey-anchored three-factor model, so smoother than ACM by construction | Kim and Wright (2005) |
 
-Validation: with five factors on the full GSW sample, the 10-year ACM term premium matches the New York Fed's published ACM series at correlation 1.000 with a 5 bps gap standard deviation (1961-2026). The ACM estimator is also checked against a simulated affine economy in the tests.
+> [!NOTE]
+> **Validation:** with five factors on the full GSW sample, the 10-year ACM term premium matches the New York Fed's published ACM series at correlation 1.000 with a 5 bps gap standard deviation (1961-2026). The ACM estimator is also checked against a simulated affine economy in the tests.
+
+<details>
+<summary><b>References</b></summary>
+
 
 - Adrian, T., Crump, R. K. and Moench, E. (2013). Pricing the term structure with linear regressions. *Journal of Financial Economics*, 110(1).
 - Campbell, J. Y. and Shiller, R. J. (1991). Yield spreads and interest rate movements: a bird's eye view. *Review of Economic Studies*, 58(3).
@@ -103,6 +153,8 @@ Validation: with five factors on the full GSW sample, the 10-year ACM term premi
 - Nelson, C. R. and Siegel, A. F. (1987). Parsimonious modeling of yield curves. *Journal of Business*, 60(4).
 - Svensson, L. E. O. (1994). Estimating and interpreting forward interest rates: Sweden 1992-1994. NBER Working Paper 4871.
 - Vasicek, O. (1977). An equilibrium characterization of the term structure. *Journal of Financial Economics*, 5(2).
+
+</details>
 
 ## Data sources
 
@@ -123,8 +175,37 @@ pytest -q --no-cov            # 181 tests, no network
 python scripts/run_webapp.py --debug
 ```
 
-Code layout, endpoint contracts and design records: [ARCHITECTURE.md](ARCHITECTURE.md), [PRODUCT.md](PRODUCT.md), [DESIGN.md](DESIGN.md).
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the suite on Python 3.10, 3.11 and 3.12.
+
+### Project structure
+
+```
+├── src/nelson_siegel/
+│   ├── data.py            # source chain, GSW zero curve, policy rate, provenance
+│   ├── model.py           # Nelson-Siegel and Svensson
+│   ├── short_rate.py      # Vasicek and CIR (P and Q)
+│   ├── dynamic.py         # Diebold-Li factor dynamics and backtests
+│   ├── term_premium.py    # ACM, expectations splits, Campbell-Shiller / Fama-Bliss
+│   ├── analytics.py       # bond pricing, risk, carry, forwards, spreads, PCA
+│   ├── analysis.py        # YieldCurveAnalyzer workflows
+│   ├── registry.py        # one lookup across model families
+│   └── webapp/            # Flask REST API + single-page studio
+├── scripts/               # run_webapp.py, run_analysis.py
+├── examples/              # basic_usage.py, interactive notebook, legacy script
+├── docs/                  # installation, notebooks, screenshots
+└── tests/                 # offline test suite
+```
+
+Code layout, endpoint contracts and design records: [ARCHITECTURE.md](ARCHITECTURE.md), [PRODUCT.md](PRODUCT.md), [DESIGN.md](DESIGN.md). Further guides: [installation](docs/installation.md), [notebooks](docs/notebooks.md).
 
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+---
+
+<div align="center">
+
+Built by **Alan Vazquez, CFA** · [@alanvaa06](https://github.com/alanvaa06)
+
+</div>
